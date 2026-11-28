@@ -83,7 +83,7 @@ class MainActivity : Activity() {
     private val targets = listOf(
         Target("МТС (mts.ru)", "https://mts.ru", "MTS"),
         Target("МРМ (10.146.130.17:80)", "http://10.146.130.17:80", "MRM"),
-        Target("ЕСМА Центр (10.146.130.75:7780)", "http://10.146.130.75:7780", "ESMA")
+        Target("ЕСМА Центр (10.146.2.75:7780)", "http://10.146.2.75:7780", "ESMA")
     )
 
     // ───────────── Состояние ─────────────
