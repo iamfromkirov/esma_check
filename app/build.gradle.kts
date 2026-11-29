@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Путь к файлу ключа и пароли приходят из переменных окружения
+// (в GitHub Actions - из секретов репозитория, см. .github/workflows/build.yml).
+// Если KEYSTORE_PATH не задан, release-сборка получится неподписанной.
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+
 android {
     namespace = "com.example.connectioncheck"
     compileSdk = 34
@@ -15,9 +20,23 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
