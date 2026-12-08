@@ -74,6 +74,7 @@ class MainActivity : Activity() {
         val svid: Int,
         val cn0: Float,       // SNR, дБ-Гц
         val elev: Float,      // угол места, градусы
+        val alm: Boolean?,    // есть альманах (null - Android < 8.0 не сообщает)
         val eph: Boolean?,    // есть эфемериды (null - Android < 8.0 не сообщает)
         val used: Boolean     // участвует в решении
     )
@@ -241,6 +242,7 @@ class MainActivity : Activity() {
                     status.getSvid(i),
                     status.getCn0DbHz(i),
                     status.getElevationDegrees(i),
+                    if (Build.VERSION.SDK_INT >= 26) status.hasAlmanacData(i) else null,
                     if (Build.VERSION.SDK_INT >= 26) status.hasEphemerisData(i) else null,
                     status.usedInFix(i)
                 )
@@ -892,24 +894,35 @@ class MainActivity : Activity() {
         else -> "UNK"
     }
 
-    private fun ephText(e: Boolean?): String = when (e) {
-        true -> "YES"
-        false -> "NO"
-        null -> "N/A"
+    /** Ширина поля SVID: по самому длинному номеру в списке, но не меньше 2. */
+    private fun svidWidth(): Int = maxOf(2, sats.maxOfOrNull { it.svid.toString().length } ?: 2)
+
+    /** Статусы буквами подряд: A - альманах, E - эфемериды, U - используется. Нет признака - нет буквы. */
+    private fun statusLetters(x: SatInfo): String {
+        val sb = StringBuilder()
+        if (x.alm == null || x.eph == null) {
+            sb.append('?') // Android 7.x не сообщает альманах/эфемериды
+        } else {
+            if (x.alm == true) sb.append('A')
+            if (x.eph == true) sb.append('E')
+        }
+        if (x.used) sb.append('U')
+        return sb.toString()
     }
 
     /** Одна строка без оформления (для копирования отчёта). */
-    private fun satLine(x: SatInfo): String = String.format(
-        Locale.US, "[%s] SVID:%d SNR:%.1f dBHz  Elev:%d°  Eph:%s  Use:%s",
-        x.sys, x.svid, x.cn0, Math.round(x.elev), ephText(x.eph), if (x.used) "YES" else "NO"
-    )
+    private fun satLine(x: SatInfo, w: Int = svidWidth()): String = String.format(
+        Locale.US, "[%s] SVID:%s SNR:%04.1f dBHz  Elev:%02d°  %s",
+        x.sys, x.svid.toString().padStart(w, '0'), x.cn0, Math.round(x.elev), statusLetters(x)
+    ).trimEnd()
 
-    /** Строки статистики с цветами: SNR, угол места, Eph, Use. */
+    /** Строки статистики с цветами: SNR, угол места, буквы статусов. */
     private fun styleSats(): CharSequence {
         if (sats.isEmpty()) return "нет данных от спутников"
         val green = Color.parseColor("#2E7D32")
         val yellow = Color.parseColor("#F9A825")
         val red = Color.parseColor("#D32F2F")
+        val w = svidWidth()
         val sb = SpannableStringBuilder()
 
         fun add(text: String, color: Int? = null) {
@@ -922,9 +935,9 @@ class MainActivity : Activity() {
 
         for ((n, x) in sats.withIndex()) {
             if (n > 0) sb.append('\n')
-            add("[${x.sys}] SVID:${x.svid} SNR:")
+            add("[${x.sys}] SVID:${x.svid.toString().padStart(w, '0')} SNR:")
             add(
-                String.format(Locale.US, "%.1f dBHz", x.cn0),
+                String.format(Locale.US, "%04.1f dBHz", x.cn0),
                 when {
                     x.cn0 < 20f -> red
                     x.cn0 <= 30f -> yellow
@@ -932,15 +945,12 @@ class MainActivity : Activity() {
                 }
             )
             add("  Elev:")
-            add("${Math.round(x.elev)}°", if (x.elev <= 15f) red else green)
-            add("  Eph:")
-            add(ephText(x.eph), when (x.eph) {
-                true -> green
-                false -> red
-                null -> null
-            })
-            add("  Use:")
-            add(if (x.used) "YES" else "NO", if (x.used) green else red)
+            add(String.format(Locale.US, "%02d°", Math.round(x.elev)), if (x.elev <= 15f) red else green)
+            val st = statusLetters(x)
+            if (st.isNotEmpty()) {
+                add("  ")
+                add(st, if (st.contains('?')) null else green)
+            }
         }
         return sb
     }
